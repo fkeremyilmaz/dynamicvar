@@ -2,18 +2,16 @@
 #include "dynamicvar.hpp"
 int main()
 {
-    
+    bool f;
     var a;
     var b;
-    a = 7;
-    b = 6.4f;
-    b++;
-    b++;
-    a++;
-    a = 3.3f;
-    //++a.vars.i;
+    var c;
+    a = 'a';
+    a = a + 4.8f;
+    b = 3;
+    c = 2.7f;
 
-    std::cout<<(a + b).vars.f;
+    std::cout<<(c * a * b).vars.f;
 
     int g;
     std::cin>>g;
