@@ -1,6 +1,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <math.h>
+#include <string>
 
 class var
 {
@@ -345,3 +346,50 @@ var& operator%= (var& l, const var& r)
 {
     return (l = l % r);
 }
+
+std::ostream& operator<<(std::ostream& stream, const var& v)
+{
+    switch(v.type)
+    {
+        case 0: stream<<v.vars.lli; break;
+        case 1: stream<<v.vars.lf; break;
+        case 2: stream<<v.vars.c; break;
+        default: throw std::invalid_argument("Invalid var type in operator<<");
+    }
+    return stream;
+}
+/*std::istream& operator>>(std::istream& stream, var& v)
+{
+    std::string str;
+    int t = 0;
+    stream>>str;
+    for(int i = 0; i < str.size(); ++i)
+    {
+        switch(str[i])
+        {
+            case '0':
+            case '1':
+            case '2':
+            case '3':
+            case '4':
+            case '5':
+            case '6':
+            case '7':
+            case '8':
+            case '9':
+                break;
+            case '.':
+                t = 1;
+                break;
+                
+        }
+    }
+    switch(v.type)
+    {
+        case 0: stream>>v.vars.lli; break;
+        case 1: stream>>v.vars.lf; break;
+        case 2: stream>>v.vars.c; break;
+        default: throw std::invalid_argument("Invalid var type in operator>>");
+    }
+    return stream;
+}*/
