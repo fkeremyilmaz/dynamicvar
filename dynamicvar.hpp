@@ -89,6 +89,7 @@ class var
                 this -> vars.c = v.vars.c;
                 break;
             case 3:
+            {
                 this -> type = 3;
                 //new (&this -> vars.str) char*();
                 if(v.vars.str == nullptr) 
@@ -98,14 +99,89 @@ class var
                 }
                 std::size_t size = std::strlen(v.vars.str);
                 this -> vars.str = (char*) malloc(size + 1);
+                if(!this -> vars.str) return;
                 for(std::size_t i = 0; i <= size; ++i) this -> vars.str[i] = v.vars.str[i];
+                break;
+            }
+            default:
+            {
+                this -> type = 0;
+                this -> vars.lli = 0; 
+                break;
+            }
         }
+    }
+
+    //Move constructor
+    var(var&& v) noexcept
+    {
+        switch(v.type)
+        {
+            case 0:            
+                this -> type = 0;
+                this -> vars.lli = v.vars.lli;
+                break;            
+            case 1:            
+                this -> type = 1;
+                this -> vars.lf = v.vars.lf;
+                break;            
+            case 2:            
+                this -> type = 2;
+                this -> vars.c = v.vars.c;
+                break;            
+            case 3:            
+                this -> type = 3;
+                this -> vars.str = v.vars.str;
+                v.vars.str = nullptr;
+                break;        
+            default:
+                this -> type = 0;
+                this -> vars.lli = 0; 
+                break;
+        }
+    }
+
+    //Move assignment operator
+    var& operator=(var&& v) noexcept 
+    {
+        if(this == &v) return *this;
+        if(this -> type == 3) 
+        {
+            free(this -> vars.str);
+            this -> vars.str = nullptr;
+        }
+        switch(v.type)
+        {
+            case 0:
+                this -> type = 0;
+                this -> vars.lli = v.vars.lli;
+                break;
+            case 1:
+                this -> type = 1;
+                this -> vars.lf = v.vars.lf;
+                break;
+            case 2:
+                this -> type = 2;
+                this -> vars.c = v.vars.c;
+                break;
+            case 3:
+                this -> type = 3;
+                this -> vars.str = v.vars.str;
+                v.vars.str = nullptr;
+                break;
+            default:
+                this -> type = 0;
+                this -> vars.lli = 0;
+                break;
+
+        }
+        return *this;
     }
 
     //Destructor
     ~var()
     {
-        if((this -> type) == 3) free(this -> vars.str);
+        if((this -> type) == 3) { free(this -> vars.str); this -> vars.str = nullptr; }
     }
     
     // Operator= overload
