@@ -20,6 +20,7 @@ int main()
     //Arithmetic operations
     b = 2 + a; // 2.2
     c = d + b - a;  // 'g' is 103 in ASCII, therefore 103 + 2.2 - 0.2 = 105
+
     e = c % 2; // 105 % 2 = 1
     b /= 2; // 2.2 / 2 = 1.1
     b += 5; // 1.1 + 5 = 6.1

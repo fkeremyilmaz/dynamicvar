@@ -34,6 +34,7 @@ class var
     var()
     {
         this -> type = 0;
+        this -> vars.lli = 0;
     }
 
     var(long long int lli)
@@ -61,9 +62,50 @@ class var
     var(const char* str)
     {
         this -> type = 3;
-        int size = std::strlen(str);
+        if(str == nullptr)
+        {
+            this -> vars.str = nullptr;
+            return;
+        }
+        std::size_t size = std::strlen(str);
         this -> vars.str = (char*)malloc(size + 1);
-        for(int i = 0; i < size + 1; ++i) this -> vars.str[i] = str[i];
+        for(std::size_t i = 0; i <= size; ++i) this -> vars.str[i] = str[i];
+    }
+
+    var(const var& v)
+    {
+        switch(v.type)
+        {
+            case 0:
+                this -> type = 0;
+                this -> vars.lli = v.vars.lli;
+                break;
+            case 1:
+                this -> type = 1;
+                this -> vars.lf = v.vars.lf;
+                break;
+            case 2:
+                this -> type = 2;
+                this -> vars.c = v.vars.c;
+                break;
+            case 3:
+                this -> type = 3;
+                //new (&this -> vars.str) char*();
+                if(v.vars.str == nullptr) 
+                {
+                    this -> vars.str = nullptr;
+                    return;
+                }
+                std::size_t size = std::strlen(v.vars.str);
+                this -> vars.str = (char*) malloc(size + 1);
+                for(std::size_t i = 0; i <= size; ++i) this -> vars.str[i] = v.vars.str[i];
+        }
+    }
+
+    //Destructor
+    ~var()
+    {
+        if((this -> type) == 3) free(this -> vars.str);
     }
     
     // Operator= overload
@@ -98,23 +140,65 @@ class var
     }
     var& operator= (const char* str)
     {
-        if(this -> type == 3 && this -> vars.str == str) return *this;
-        if(this -> type != 3) this -> vars.str = nullptr;
-        this -> type = 3;
-        int size = std::strlen(str);
-        this -> vars.str = (char*)realloc(this -> vars.str, size+1);
-        for(int i = 0; i < size + 1; ++i) this -> vars.str[i] = str[i];
-        
+        if(str == nullptr) 
+        {
+            if(this -> type == 3)
+            {
+                if(this -> vars.str != nullptr)
+                { 
+                    free(this -> vars.str);
+                    this -> vars.str = nullptr;
+                }
+            }
+            else
+            {
+                this -> type = 3;
+                this -> vars.str = nullptr;
+                //new (&this -> vars.str) char*();
+            }
+            return *this;
+        }
+        std::size_t size = std::strlen(str);
+        char* buf = (char*)malloc(size + 1);
+        if(!buf) return *this;
+        std::memcpy(buf, str, size + 1);
+
+        if(this -> type != 3) 
+        {
+            this -> type = 3;
+            this -> vars.str = nullptr;
+            //new (&this -> vars.str) char*();
+        }
+        else if(this -> vars.str != nullptr) free(this -> vars.str);
+
+        this -> vars.str = buf;
         return *this;
     }
     var& operator= (const var& v)
     {
+        if(this == &v) return *this;
+        if(this -> type == 3 && this -> vars.str != nullptr)
+        {
+            free(this -> vars.str);
+            this -> vars.str = nullptr;
+        }
         switch(v.type)
         {
-            case 0: type = 0; this -> vars.lli = v.vars.lli; break;                                                
-            case 1: type = 1; this -> vars.lf = v.vars.lf; break;
-            case 2: type = 2; this -> vars.c = v.vars.c; break;
-            case 3: type = 3; *this = v.vars.str; break;
+            case 0: this -> type = 0; this -> vars.lli = v.vars.lli; break;                                                
+            case 1: this -> type = 1; this -> vars.lf = v.vars.lf; break;
+            case 2: this -> type = 2; this -> vars.c = v.vars.c; break;
+            case 3:
+            {
+                this -> type = 3;
+                if(v.vars.str == nullptr) return *this;
+                std::size_t size = std::strlen(v.vars.str);
+                char* buf = (char*) malloc(size + 1);
+                if(!buf) return *this;
+                std::memcpy(buf, v.vars.str, size+1);
+                this -> vars.str = buf;           
+                 
+            }  
+            break; 
             default: throw std::invalid_argument("Invalid var type for rvalue in operator="); break;
         }
         return *this;
@@ -182,6 +266,34 @@ class var
         return old;   
     }
 
+    std::size_t size()
+    {
+        if(this -> type == 3)
+        {
+            if(this -> vars.str == nullptr) return 0;
+            return std::strlen(this -> vars.str);
+        }
+        else 
+        switch(this -> type)
+        {
+            case 0:
+                throw std::invalid_argument("Can't use size() with integer");
+                break;
+            case 1:
+                throw std::invalid_argument("Can't use size() with double");
+                break;
+            case 2:
+                return 1;
+                break;
+            default:
+            {
+                throw std::invalid_argument("Can't use size() with type " + 'f');//static_cast<char>(this -> type) + '0');
+                break;
+            }
+        }
+            
+    }
+
 };
 
 // Operator+ overload
@@ -215,20 +327,88 @@ var operator+ (const var& l, const var& r)
                 case 0: return var(static_cast<long long int>(l.vars.c) + r.vars.lli); break;
                 case 1: return var(static_cast<double>(l.vars.c) + r.vars.lf); break;
                 case 2: return var(l.vars.c + r.vars.c); break;
-                case 3: throw std::invalid_argument("Invalid use of string for rvalue in operator+"); break;
+                case 3: 
+                {
+                    var a;
+                    if(r.vars.str == nullptr)
+                    {
+                        a = l;
+                        return a;
+                    }
+                    a.type = 3;
+                    std::size_t size = std::strlen(r.vars.str);
+                    char* buf = (char*)malloc(size + 2);
+                    if(!buf)
+                    {
+                        a.vars.str = nullptr;
+                        return a;
+                    } 
+                    buf[0] = l.vars.c;
+                    for(std::size_t i = 1; i <= size + 1; ++i)
+                    buf[i] = r.vars.str[i-1];
+                    a.vars.str = buf;
+                    return a;
+                    
+                }
+                break;
                 default: throw std::invalid_argument("Invalid var type for rvalue in operator+"); break;
             }
             break;
         case 3:
-            /*if(r.type == 3)
+            switch(r.type)
             {
-                var a = l;
-                a.vars.str = (char*)realloc(a.vars.str, std::strlen(a.vars.str) + std::strlen(r.vars.str) + 1);
-                for(int i = std::strlen(a.vars.str), j = 0; j <= std::strlen(r.vars.str); ++i, ++j)
-                a.vars.str[i] = r.vars.str[j];
-                return a; 
-            }*/
-            throw std::invalid_argument("Invalid use of string for lvalue in operator+"); break;
+                case 2:
+                {
+                    var a;
+                    a.type = 3;
+                    if(l.vars.str == nullptr) 
+                    {
+                        a.vars.str = nullptr;
+                        return a;
+                        break;
+                    }
+                    std::size_t size = std::strlen(l.vars.str);
+                    char* buf = (char*)malloc(size + 2);
+                    if(!buf)
+                    {
+                        a.vars.str = nullptr;
+                        return a;
+                        break;
+                    }
+                    std::memcpy(buf, l.vars.str, size);
+                    buf[size] = r.vars.c;
+                    buf[size+1] = '\0';
+                    a.vars.str = buf;
+                    return a;
+                    break;
+                }
+                break; 
+                case 3:
+                {
+                    var a;
+                    a.type = 3;
+                    a.vars.str = nullptr;
+                    int lsize = 0, rsize = 0;
+                    if(l.vars.str != nullptr) lsize = std::strlen(l.vars.str);
+                    if(r.vars.str != nullptr) rsize = std::strlen(r.vars.str);
+                    if(lsize + rsize == 0) return a;
+                    char* buf = (char*)malloc(lsize + rsize + 1);
+                    if(!buf)
+                    {
+                        a.vars.str = nullptr;
+                        return a;
+                        break;
+                    }
+                    if(lsize > 0) std::memcpy(buf, l.vars.str, lsize);
+                    if(rsize > 0) std::memcpy(buf + lsize, r.vars.str, rsize);
+                    buf[lsize + rsize] = '\0';
+                    a.vars.str = buf;
+                    return a;
+                    
+                }
+                break;
+                default: throw std::invalid_argument("Invalid use of string for lvalue in operator+"); break;
+            }
         default:
             throw std::invalid_argument("Invalid var type for lvalue in operator+");
             break;
@@ -289,7 +469,35 @@ var operator* (const var& l, const var& r)
                 case 0: return var(l.vars.lli * r.vars.lli); break;
                 case 1: return var(static_cast<double>(l.vars.lli) * r.vars.lf); break;
                 case 2: return var(l.vars.lli * static_cast<long long int>(r.vars.c)); break;
-                case 3: throw std::invalid_argument("Invalid use of string for rvalue in operator*"); break;
+                case 3:
+                { 
+                    var a;
+                    a.type = 3;
+                    a.vars.str = nullptr;
+                    if(l.vars.lli < 0) throw std::invalid_argument("String can't be multiplied by a negative number");
+                    if(r.vars.str == nullptr || l.vars.lli == 0) { return a; }
+                    std::size_t size = std::strlen(r.vars.str);
+                    if(size == 0)
+                    { 
+                        a.vars.str = (char*)malloc(1);
+                        if(a.vars.str) a.vars.str[0] = '\0'; 
+                        return a; 
+                    }
+                    if(static_cast<std::size_t>(l.vars.lli) > (SIZE_MAX - 1) / size)
+                    throw std::invalid_argument("Resulting string from operator* is too long");
+                    char* buf = (char*)malloc(size * l.vars.lli + 1);
+                    if(!buf)
+                    {
+                        a.vars.str = nullptr;
+                        return a;
+                    }
+                    for(long long int i = 0; i < l.vars.lli; ++i) 
+                        std::memcpy(buf + size * i, r.vars.str, size);
+                    buf[size * l.vars.lli] = '\0';
+                    a.vars.str = buf;
+                    return a;               
+                }
+                break;
                 default: throw std::invalid_argument("Invalid var type for rvalue in operator*"); break;
             }
             break;
@@ -314,7 +522,40 @@ var operator* (const var& l, const var& r)
             }
             break;
         case 3: 
-            throw std::invalid_argument("Invalid use of string for lvalue in operator*"); break;
+            switch(r.type)
+            {
+                case 0:
+                { 
+                    var a;
+                    a.type = 3;
+                    if(r.vars.lli < 0) throw std::invalid_argument("String can't be multiplied by a negative number");
+                    if(l.vars.str == nullptr || r.vars.lli == 0) { a.vars.str = nullptr; return a; }
+                    std::size_t size = std::strlen(l.vars.str);
+                    if(size == 0)
+                    { 
+                        a.vars.str = (char*)malloc(1);
+                        if(a.vars.str) a.vars.str[0] = '\0'; 
+                        return a; 
+                    }
+                    if(static_cast<std::size_t>(r.vars.lli) > (SIZE_MAX - 1) / size)
+                    throw std::invalid_argument("Resulting string from operator* is too long");
+                    char* buf = (char*)malloc(size * r.vars.lli + 1);
+                    if(!buf)
+                    {
+                        a.vars.str = nullptr;
+                        return a;
+                    }
+                    for(long long int i = 0; i < r.vars.lli; ++i) 
+                        std::memcpy(buf + size * i, l.vars.str, size);
+                    buf[size * r.vars.lli] = '\0';
+                    a.vars.str = buf;
+                    return a;               
+                }
+                default: throw std::invalid_argument("Invalid use of string for lvalue in operator*"); break;
+
+            }
+
+            
         default:
             throw std::invalid_argument("Invalid var type for lvalue in operator*");
             break;
@@ -416,7 +657,13 @@ std::ostream& operator<<(std::ostream& stream, const var& v)
         case 0: stream<<v.vars.lli; break;
         case 1: stream<<v.vars.lf; break;
         case 2: stream<<v.vars.c; break;
-        case 3: for(int i = 0; i < std::strlen(v.vars.str); ++i) stream<<v.vars.str[i]; break;
+        case 3: 
+            if(v.vars.str != nullptr) 
+            { 
+                for(std::size_t i = 0; i < std::strlen(v.vars.str); ++i) 
+                    stream<<v.vars.str[i]; 
+            } 
+            break;
         default: throw std::invalid_argument("Invalid var type in operator<<");
     }
     return stream;
@@ -424,7 +671,6 @@ std::ostream& operator<<(std::ostream& stream, const var& v)
 std::istream& operator>>(std::istream& stream, var& v)
 {
     std::string str;
-    int t = 0;
     stream>>str;
     int type = -1;
     int str_size = str.size();
