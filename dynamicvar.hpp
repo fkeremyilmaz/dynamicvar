@@ -746,6 +746,11 @@ std::ostream& operator<<(std::ostream& stream, const var& v)
 }
 std::istream& operator>>(std::istream& stream, var& v)
 {
+    if(v.type == 3)
+    {
+        free(v.vars.str);
+        v.vars.str = nullptr;
+    }    
     std::string str;
     stream>>str;
     int type = -1;
@@ -753,7 +758,7 @@ std::istream& operator>>(std::istream& stream, var& v)
     int isNegative = 0;
     if(str_size == 1)
     {
-        if(std::isdigit(str[0]))
+        if(std::isdigit(static_cast<unsigned char>(str[0])))
         {
             v.type = 0;
             v.vars.lli = str[0] - '0';
@@ -761,7 +766,7 @@ std::istream& operator>>(std::istream& stream, var& v)
         else
         {
             v.type = 2;
-            v.vars.lli = str[0];
+            v.vars.c = str[0];
         }
     }
     else if(str_size == 3 && str[0] == '\'' && str[2] == '\'')
@@ -772,20 +777,15 @@ std::istream& operator>>(std::istream& stream, var& v)
     else 
     {
         for(int i = 0; i < str_size; ++i)
-        {
-            //std::cout<<str_size;
-            
+        {          
             if(std::isdigit(str[i])) { if(type == -1) type = 0; }
-            else if(i == 1 && str[i] == '-') isNegative = 1;
+            else if(i == 0 && str[i] == '-') isNegative = 1;
             else if(str[i] == '.' && type == 0) type = 1;
             else
             {
                 type = 3;
                 break;
             }
-            /*if((std::isdigit(str[i]) && type == -1) || (i == 0 && str[i] == '-')) type = 0;
-            else if(type == 0 && str[i] == '.' && !(i == 1 && str[0] == '-')) type = 1;
-            else if(!std::isdigit(str[i])){ type = 3; break; }*/
         }
         v.type = type;
 
@@ -824,20 +824,11 @@ std::istream& operator>>(std::istream& stream, var& v)
             }  
             case 3:
             {
-                v.vars.str = (char*) realloc(v.vars.str, str_size * sizeof(int));
-                for(int i = 0; i < str_size; ++i) v.vars.str[i] = str[i];
+                v.vars.str = (char*) malloc(str_size + 1);
+                for(int i = 0; i <= str_size; ++i) v.vars.str[i] = str[i];
                 break;
             }
         }
-        // std::cout<<type;
     }
-
-    /*switch(v.type)
-    {
-        case 0: stream>>v.vars.lli; break;
-        case 1: stream>>v.vars.lf; break;
-        case 2: stream>>v.vars.c; break;
-        default: throw std::invalid_argument("Invalid var type in operator>>");
-    }*/
     return stream;
 }
