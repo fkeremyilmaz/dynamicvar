@@ -1,9 +1,16 @@
 #include <iostream>
 #include <stdexcept>
-#include <math.h>
+#include <cmath>
 #include <string>
 #include <cctype>
 #include <cstring>
+#include <initializer_list>
+#include <utility>
+#include <new>
+#include <cstdlib>
+#include <cstddef>
+#include <cstdint>
+
 
 class var
 {
@@ -16,10 +23,13 @@ class var
     friend var operator* (const var&, const var&);
     friend var operator/ (const var&, const var&);
     friend var operator% (const var&, const var&);
+
+    friend std::istream& operator>>(std::istream& stream, var& v);
+    friend std::ostream& operator<<(std::ostream& stream, const var& v);
     
     //Variables
 
-    int type; // 0 -> long long int, 1 -> double, 2 -> char
+    std::size_t type; //   0 -> int   1 -> double   2 -> char   3 -> string  4... -> array
 
     union variables
     {
@@ -27,6 +37,7 @@ class var
         double lf;
         char c;
         char* str;
+        var* arr;
     };
     variables vars = {};
     
@@ -72,31 +83,42 @@ class var
         for(std::size_t i = 0; i <= size; ++i) this -> vars.str[i] = str[i];
     }
 
+    var(std::initializer_list<var> list)
+    {
+        std::size_t size = list.size();
+        this -> type = size + 4;
+        this -> vars.arr = nullptr;
+        if(size == 0) return;
+        this -> vars.arr = (var*) malloc(size * sizeof(var));
+        if(!this -> vars.arr) { this -> type = 4; return; }
+        for(std::size_t i = 0; i < size; ++i)
+        {
+            const var& current = (*(list.begin()+i));
+            new (&this->vars.arr[i]) var(current);
+        }
+    }
+
+    // Copy constructor
     var(const var& v)
     {
+        this -> type = v.type;
+        //std::cout<<v.type<<'\n';
         switch(v.type)
         {
             case 0:
-                this -> type = 0;
                 this -> vars.lli = v.vars.lli;
                 break;
             case 1:
-                this -> type = 1;
                 this -> vars.lf = v.vars.lf;
                 break;
             case 2:
-                this -> type = 2;
                 this -> vars.c = v.vars.c;
                 break;
             case 3:
             {
-                this -> type = 3;
                 //new (&this -> vars.str) char*();
-                if(v.vars.str == nullptr) 
-                {
-                    this -> vars.str = nullptr;
-                    return;
-                }
+                this -> vars.str = nullptr;
+                if(v.vars.str == nullptr) return;
                 std::size_t size = std::strlen(v.vars.str);
                 this -> vars.str = (char*) malloc(size + 1);
                 if(!this -> vars.str) return;
@@ -105,39 +127,42 @@ class var
             }
             default:
             {
-                this -> type = 0;
-                this -> vars.lli = 0; 
-                break;
+                this -> type = v.type;
+                this -> vars.arr = nullptr;
+                std::size_t size = v.type - 4;
+                if(size == 0) return;    
+                this -> vars.arr = (var*) malloc(size * sizeof(var));     
+                for(std::size_t i = 0; i < size; ++i) new (&this->vars.arr[i]) var(v.vars.arr[i]); 
+                break;   
             }
+            
         }
     }
 
     //Move constructor
     var(var&& v) noexcept
     {
+        this -> type = v.type;
         switch(v.type)
         {
             case 0:            
-                this -> type = 0;
                 this -> vars.lli = v.vars.lli;
                 break;            
             case 1:            
-                this -> type = 1;
                 this -> vars.lf = v.vars.lf;
                 break;            
             case 2:            
-                this -> type = 2;
                 this -> vars.c = v.vars.c;
                 break;            
             case 3:            
-                this -> type = 3;
                 this -> vars.str = v.vars.str;
                 v.vars.str = nullptr;
                 break;        
             default:
-                this -> type = 0;
-                this -> vars.lli = 0; 
+                this -> vars.arr = v.vars.arr;
+                v.vars.arr = nullptr;
                 break;
+                
         }
     }
 
@@ -145,43 +170,29 @@ class var
     var& operator=(var&& v) noexcept 
     {
         if(this == &v) return *this;
-        if(this -> type == 3) 
-        {
-            free(this -> vars.str);
-            this -> vars.str = nullptr;
-        }
-        switch(v.type)
-        {
-            case 0:
-                this -> type = 0;
-                this -> vars.lli = v.vars.lli;
-                break;
-            case 1:
-                this -> type = 1;
-                this -> vars.lf = v.vars.lf;
-                break;
-            case 2:
-                this -> type = 2;
-                this -> vars.c = v.vars.c;
-                break;
-            case 3:
-                this -> type = 3;
-                this -> vars.str = v.vars.str;
-                v.vars.str = nullptr;
-                break;
-            default:
-                this -> type = 0;
-                this -> vars.lli = 0;
-                break;
-
-        }
+        this -> ~var();
+        new(this) var(std::move(v));
         return *this;
     }
 
     //Destructor
     ~var()
     {
-        if((this -> type) == 3) { free(this -> vars.str); this -> vars.str = nullptr; }
+        switch(this -> type)
+        {
+            case 0: case 1: case 2: break;
+            case 3: free(this -> vars.str); this -> vars.str = nullptr; break;
+            default: 
+            {
+                if(this -> vars.arr == nullptr) return;
+                for(std::size_t i = 0; i < (this -> type - 4); ++i) 
+                this -> vars.arr[i].~var(); 
+            
+                free(this -> vars.arr);                 
+                this -> vars.arr = nullptr; 
+                break;
+            }
+        }
     }
     
     // Operator= overload
@@ -250,33 +261,21 @@ class var
         this -> vars.str = buf;
         return *this;
     }
+
+    var& operator=(std::initializer_list<var> list)
+    {
+        var temp(list);
+        if(this -> type > 2) this -> ~var();
+        new (this) var(std::move(temp));
+        return *this;
+    }
+
+    // Copy assignment operator
     var& operator= (const var& v)
     {
         if(this == &v) return *this;
-        if(this -> type == 3 && this -> vars.str != nullptr)
-        {
-            free(this -> vars.str);
-            this -> vars.str = nullptr;
-        }
-        switch(v.type)
-        {
-            case 0: this -> type = 0; this -> vars.lli = v.vars.lli; break;                                                
-            case 1: this -> type = 1; this -> vars.lf = v.vars.lf; break;
-            case 2: this -> type = 2; this -> vars.c = v.vars.c; break;
-            case 3:
-            {
-                this -> type = 3;
-                if(v.vars.str == nullptr) return *this;
-                std::size_t size = std::strlen(v.vars.str);
-                char* buf = (char*) malloc(size + 1);
-                if(!buf) return *this;
-                std::memcpy(buf, v.vars.str, size+1);
-                this -> vars.str = buf;           
-                 
-            }  
-            break; 
-            default: throw std::invalid_argument("Invalid var type for rvalue in operator="); break;
-        }
+        this -> ~var();
+        new (this) var(v);
         return *this;
     }
     
@@ -363,7 +362,7 @@ class var
                 break;
             default:
             {
-                throw std::invalid_argument("Can't use size() with type " + 'f');//static_cast<char>(this -> type) + '0');
+                throw std::invalid_argument("Can't use size() with this type");//static_cast<char>(this -> type) + '0');
                 break;
             }
         }
@@ -732,15 +731,25 @@ std::ostream& operator<<(std::ostream& stream, const var& v)
     {
         case 0: stream<<v.vars.lli; break;
         case 1: stream<<v.vars.lf; break;
-        case 2: stream<<v.vars.c; break;
+        case 2: if(v.vars.c == '\0') stream<<"\\0"; else stream<<v.vars.c; break;
         case 3: 
-            if(v.vars.str != nullptr) 
-            { 
-                for(std::size_t i = 0; i < std::strlen(v.vars.str); ++i) 
-                    stream<<v.vars.str[i]; 
-            } 
+            if(v.vars.str != nullptr) stream<<v.vars.str;
+            else stream<<"\"\"";
             break;
-        default: throw std::invalid_argument("Invalid var type in operator<<");
+        default:
+            if(v.vars.arr == nullptr) { stream<<"{}"; return stream; }         
+            stream<<'{';
+            for(std::size_t i = 0; i < v.type - 4; ++i)
+            {
+                switch(v.vars.arr[i].type)
+                {                   
+                    case 2: stream<<'\''<<v.vars.arr[i]<<'\''; break;
+                    case 3: stream<<'\"'<<v.vars.arr[i]<<'\"'; break;
+                    default: stream << v.vars.arr[i]; break;
+                }                                                               
+                if(v.type - 4 - i != 1) stream<<", ";
+            }
+            stream<<'}';            
     }
     return stream;
 }
