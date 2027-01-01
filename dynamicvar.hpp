@@ -11,10 +11,8 @@
 #include <cstddef>
 #include <cstdint>
 
-
 class var
-{
-    
+{   
     public:
 
     // Friends
@@ -26,7 +24,7 @@ class var
 
     friend std::istream& operator>>(std::istream& stream, var& v);
     friend std::ostream& operator<<(std::ostream& stream, const var& v);
-    
+
     //Variables
 
     std::size_t type; //   0 -> int   1 -> double   2 -> char   3 -> string  4... -> array
@@ -341,34 +339,66 @@ class var
         return old;   
     }
 
-    std::size_t size()
+    std::size_t Size() const
     {
-        if(this -> type == 3)
-        {
-            if(this -> vars.str == nullptr) return 0;
-            return std::strlen(this -> vars.str);
-        }
-        else 
         switch(this -> type)
         {
             case 0:
-                throw std::invalid_argument("Can't use size() with integer");
-                break;
+                throw std::invalid_argument("Can't use size() with integer"); break;
             case 1:
-                throw std::invalid_argument("Can't use size() with double");
-                break;
+                throw std::invalid_argument("Can't use size() with double"); break;
             case 2:
-                return 1;
-                break;
+                return 1; break;
+            case 3:
+                if(this -> vars.str == nullptr) return 0;
+                return std::strlen(this -> vars.str);
+            default:            
+                return this -> type - 4; break;            
+        }            
+    }
+
+    var& Append(const var& v)
+    {
+        return *this = *this + v;        
+    }
+
+    var& operator[] (std::size_t num)
+    {
+        switch(this -> type)
+        {
+            case 0: throw std::invalid_argument("Subscript operator can't be used on var holding an int"); break;
+            case 1: throw std::invalid_argument("Subscript operator can't be used on var holding a double"); break;
+            case 2: throw std::invalid_argument("Subscript operator can't be used on var holding a char"); break;
+            case 3: throw std::invalid_argument("Subscript operator can't be used on var holding a string"); break;
             default:
             {
-                throw std::invalid_argument("Can't use size() with this type");//static_cast<char>(this -> type) + '0');
+                if(this -> vars.arr == nullptr) throw std::invalid_argument("Subscript operator can't be used on var holding a null array");
+                if(num < 0 || num >= this -> type - 4) throw std::out_of_range("Index out of range");
+                var& a = this -> vars.arr[num];
+                return a;
                 break;
             }
         }
-            
     }
 
+    const var& operator[] (std::size_t num) const
+    {
+        switch(this -> type)
+        {
+            case 0: throw std::invalid_argument("Subscript operator can't be used on var holding an int"); break;
+            case 1: throw std::invalid_argument("Subscript operator can't be used on var holding a double"); break;
+            case 2: throw std::invalid_argument("Subscript operator can't be used on var holding a char"); break;
+            case 3: throw std::invalid_argument("Subscript operator can't be used on var holding a string"); break;
+            default:
+            {
+                if(this -> vars.arr == nullptr) throw std::invalid_argument("Subscript operator can't be used on var holding a null array");
+                if(num < 0 || num >= this -> type - 4) throw std::out_of_range("Index out of range");
+                var& a = this -> vars.arr[num];
+                return a;
+                break;
+            }
+        }
+    }
 };
 
 // Operator+ overload
@@ -422,8 +452,7 @@ var operator+ (const var& l, const var& r)
                     for(std::size_t i = 1; i <= size + 1; ++i)
                     buf[i] = r.vars.str[i-1];
                     a.vars.str = buf;
-                    return a;
-                    
+                    return a;                    
                 }
                 break;
                 default: throw std::invalid_argument("Invalid var type for rvalue in operator+"); break;
@@ -485,10 +514,48 @@ var operator+ (const var& l, const var& r)
                 default: throw std::invalid_argument("Invalid use of string for lvalue in operator+"); break;
             }
         default:
-            throw std::invalid_argument("Invalid var type for lvalue in operator+");
+            var a;
+            switch(r.type)
+            {
+                case 0: case 1: case 2: case 3:
+                {
+                    std::size_t size = l.type - 4;
+                    a.vars.arr = (var*)malloc((size+1) * sizeof(var));
+                    if(!a.vars.arr)
+                    {
+                        a.vars.arr = nullptr;
+                        a.type = 4;
+                        return a;
+                    }
+                    for(std::size_t i = 0; i < size; ++i)
+                    new (&a.vars.arr[i]) var(l.vars.arr[i]);
+                    new (&a.vars.arr[size]) var(r);
+                    a.type = l.type + 1;
+                    return a;
+                }
+                default:
+                {
+                    std::size_t lsize = l.type - 4, rsize = r.type - 4;
+                    a.vars.arr = (var*)malloc((lsize+rsize) * sizeof(var));
+                    if(!a.vars.arr)
+                    {
+                        a.vars.arr = nullptr;
+                        a.type = 4;
+                        return a;
+                    }
+                    for(std::size_t i = 0; i < lsize; ++i)
+                    new (&a.vars.arr[i]) var(l.vars.arr[i]);
+                    for(std::size_t i = 0; i < rsize; ++i)
+                    new (&a.vars.arr[lsize + i]) var(r.vars.arr[i]);
+                    a.type = lsize + rsize + 4;
+                    return a;
+                }
+
+            }
             break;
     }
 }
+
 
 // Operator- overload
 var operator- (const var& l, const var& r)
@@ -723,6 +790,146 @@ var& operator/= (var& l, const var& r)
 var& operator%= (var& l, const var& r)
 {
     return (l = l % r);
+}
+
+bool operator> (const var& l, const var& r)
+{
+    switch(l.type)
+    {
+        case 0:        
+            switch(r.type)
+            {
+                case 0: return l.vars.lli > r.vars.lli; break;
+                case 1: return static_cast<double>(l.vars.lli) > r.vars.lf; break;
+                case 2: return l.vars.lli > static_cast<long long int>(r.vars.c); break;
+                case 3: throw std::invalid_argument("Operator> can't be used between int and string"); break;
+                default: throw std::invalid_argument("Operator> can't be used between with array"); break;
+            }
+            break;       
+        case 1:        
+            switch(r.type)
+            {
+                case 0: return l.vars.lf > static_cast<double>(r.vars.lli); break;
+                case 1: return l.vars.lf > r.vars.lf; break;
+                case 2: return l.vars.lf > static_cast<double>(r.vars.c); break;
+                case 3: throw std::invalid_argument("Operator> can't be used between float and string"); break;
+                default: throw std::invalid_argument("Operator> can't be used with array"); break;
+            }
+            break;
+        
+        case 2:
+            switch(r.type)
+            {
+                case 0: return static_cast<long long int>(l.vars.c) > r.vars.lli; break;
+                case 1: return static_cast<double>(l.vars.c) > r.vars.lf; break;
+                case 2: return l.vars.c > r.vars.c; break;
+                case 3:
+                {
+                    char c[2] = {l.vars.c, '\0'};
+                    return std::strcmp(c, (r.vars.str==nullptr)?"":r.vars.str) > 0;
+                    break;
+                }
+                default: throw std::invalid_argument("Operator> can't be used with array"); break;
+            }
+            break;
+        case 3: 
+            switch(r.type)
+            {
+                case 0: throw std::invalid_argument("Operator> can't be used between string and int"); break;
+                case 1: throw std::invalid_argument("Operator> can't be used between string and double"); break;
+                case 2:
+                {
+                    char c[2] = {r.vars.c, '\0'};
+                    return std::strcmp((l.vars.str==nullptr)?"":l.vars.str, c) > 0;
+                    break;
+                }
+                case 3:
+                    return std::strcmp((l.vars.str==nullptr)?"":l.vars.str, (r.vars.str==nullptr)?"":r.vars.str ) > 0;
+                    break;
+                default: throw std::invalid_argument("Operator> can't be used with array"); break;
+            }
+        default: throw std::invalid_argument("Operator> can't be used with array"); break;        
+    }
+}
+
+bool operator< (const var& l, const var& r)
+{
+    return r > l;
+}
+
+bool operator== (const var& l, const var& r)
+{
+    switch(l.type)
+    {
+        case 0:        
+            switch(r.type)
+            {
+                case 0: return l.vars.lli == r.vars.lli; break;
+                case 1: return static_cast<double>(l.vars.lli) == r.vars.lf; break;
+                case 2: return l.vars.lli == static_cast<long long int>(r.vars.c); break;
+                case 3: throw std::invalid_argument("Operator== can't be used between int and string"); break;
+                default: throw std::invalid_argument("Operator== can't be used between with array"); break;
+            }
+            break;       
+        case 1:        
+            switch(r.type)
+            {
+                case 0: return l.vars.lf == static_cast<double>(r.vars.lli); break;
+                case 1: return l.vars.lf == r.vars.lf; break;
+                case 2: return l.vars.lf == static_cast<double>(r.vars.c); break;
+                case 3: throw std::invalid_argument("Operator== can't be used between float and string"); break;
+                default: throw std::invalid_argument("Operator== can't be used with array"); break;
+            }
+            break;
+        
+        case 2:
+            switch(r.type)
+            {
+                case 0: return static_cast<long long int>(l.vars.c) == r.vars.lli; break;
+                case 1: return static_cast<double>(l.vars.c) == r.vars.lf; break;
+                case 2: return l.vars.c == r.vars.c; break;
+                case 3:
+                {
+                    char c[2] = {l.vars.c, '\0'};
+                    return std::strcmp(c, (r.vars.str==nullptr)?"":r.vars.str) == 0;
+                    break;
+                }
+                default: throw std::invalid_argument("Operator== can't be used with array"); break;
+            }
+            break;
+        case 3: 
+            switch(r.type)
+            {
+                case 0: throw std::invalid_argument("Operator== can't be used between string and int"); break;
+                case 1: throw std::invalid_argument("Operator== can't be used between string and double"); break;
+                case 2:
+                {
+                    char c[2] = {r.vars.c, '\0'};
+                    return std::strcmp((l.vars.str==nullptr)?"":l.vars.str, c) == 0;
+                    break;
+                }
+                case 3:
+                    return std::strcmp((l.vars.str==nullptr)?"":l.vars.str, (r.vars.str==nullptr)?"":r.vars.str ) == 0;
+                    break;
+                default: throw std::invalid_argument("Operator== can't be used with array"); break;
+            }
+        default: throw std::invalid_argument("Operator== can't be used with array"); break;        
+    }
+}
+
+bool operator!= (const var& l, const var& r)
+{
+    return !(l == r);
+}
+
+bool operator>= (const var& l, const var& r)
+{
+    return (l > r) || (l == r);
+}
+
+bool operator<= (const var& l, const var& r)
+{
+    return (l < r) || (l == r);
 }
 
 std::ostream& operator<<(std::ostream& stream, const var& v)
